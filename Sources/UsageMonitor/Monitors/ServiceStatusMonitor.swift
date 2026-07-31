@@ -1,20 +1,18 @@
 import Foundation
 
 enum ServiceStatusMonitorError: Error, Equatable {
-    case missingModel(String)
+    case emptyServices
 
     var userMessage: String {
         switch self {
-        case let .missingModel(model):
-            return "未找到 \(model) 状态"
+        case .emptyServices:
+            return "状态接口未返回模型"
         }
     }
 }
 
 @MainActor
 final class ServiceStatusMonitor: ObservableObject {
-    static let monitoredModels = ["gpt-5.5", "gpt-5.4", "gpt-5.4-mini"]
-    static let targetModel = "gpt-5.5"
     static let popoverTimelineCellCount = 60
     static let refreshInterval: TimeInterval = 60
 
@@ -41,8 +39,9 @@ final class ServiceStatusMonitor: ObservableObject {
         self.now = now
     }
 
+    // 接口把最新模型排在最前，菜单栏色块跟第一个
     var selectedService: ServiceStatusService? {
-        response?.service(model: Self.targetModel)
+        response?.services.first
     }
 
     var displayCells: [ServiceStatusDisplayCell] {
@@ -51,20 +50,7 @@ final class ServiceStatusMonitor: ObservableObject {
     }
 
     var timelineRows: [ServiceStatusTimelineRow] {
-        if let response {
-            return response.timelineRows(
-                for: Self.monitoredModels,
-                count: Self.popoverTimelineCellCount
-            )
-        }
-
-        return Self.monitoredModels.map {
-            ServiceStatusTimelineRow(
-                model: $0,
-                service: nil,
-                count: Self.popoverTimelineCellCount
-            )
-        }
+        response?.timelineRows(count: Self.popoverTimelineCellCount) ?? []
     }
 
     var isStaleAfterFailure: Bool {
@@ -153,8 +139,8 @@ final class ServiceStatusMonitor: ObservableObject {
     }
 
     private func applySuccessfulRefresh(_ result: StatusAPIResult) throws {
-        guard result.response.service(model: Self.targetModel) != nil else {
-            let error = ServiceStatusMonitorError.missingModel(Self.targetModel)
+        guard !result.response.services.isEmpty else {
+            let error = ServiceStatusMonitorError.emptyServices
             applyRefreshFailure(error)
             throw error
         }

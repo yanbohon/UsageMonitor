@@ -28,11 +28,8 @@ struct ServiceStatusResponse: Codable, Equatable {
         services.first { $0.model == model }
     }
 
-    func timelineRows(for models: [String], count: Int = 60) -> [ServiceStatusTimelineRow] {
-        models.map { model in
-            let service = service(model: model)
-            return ServiceStatusTimelineRow(model: model, service: service, count: count)
-        }
+    func timelineRows(count: Int = 60) -> [ServiceStatusTimelineRow] {
+        services.map { ServiceStatusTimelineRow(model: $0.model, service: $0, count: count) }
     }
 }
 

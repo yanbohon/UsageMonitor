@@ -109,7 +109,7 @@ final class ServiceStatusModelsTests: XCTestCase {
         )
     }
 
-    func testTimelineRowsFollowConfiguredModelOrderAndPadToSixtyCells() throws {
+    func testTimelineRowsFollowResponseOrderAndPadToSixtyCells() throws {
         let response = ServiceStatusResponse(
             allOK: true,
             generatedAt: 1,
@@ -135,19 +135,30 @@ final class ServiceStatusModelsTests: XCTestCase {
             ]
         )
 
-        let rows = response.timelineRows(
-            for: ["gpt-5.5", "gpt-5.4", "gpt-5.4-mini"],
-            count: 60
+        let rows = response.timelineRows(count: 60)
+
+        XCTAssertEqual(rows.map(\.model), ["gpt-5.4-mini", "gpt-5.5"])
+        XCTAssertEqual(rows.map(\.cells.count), [60, 60])
+        XCTAssertEqual(rows.map(\.sampleCount), [3, 1])
+        XCTAssertEqual(rows.map(\.samplesText), ["3/60", "1/60"])
+        XCTAssertEqual(rows.map(\.statusText), ["在线", "在线"])
+        XCTAssertEqual(rows[0].cells.suffix(3).map(\.kind), [.red, .yellow, .green])
+        XCTAssertEqual(rows[1].cells.suffix(1).map(\.kind), [.green])
+    }
+
+    func testTimelineRowsCoverEveryReturnedModelIncludingUnknownNames() throws {
+        let response = ServiceStatusResponse(
+            allOK: false,
+            generatedAt: 1,
+            services: ["gpt-5.6-sol", "gpt-5.6-terra", "gpt-9.9-future"].map {
+                ServiceStatusService(model: $0, uptimePct: 100, last: nil, history: [])
+            }
         )
 
-        XCTAssertEqual(rows.map(\.model), ["gpt-5.5", "gpt-5.4", "gpt-5.4-mini"])
-        XCTAssertEqual(rows.map(\.cells.count), [60, 60, 60])
-        XCTAssertEqual(rows.map(\.sampleCount), [1, 0, 3])
-        XCTAssertEqual(rows.map(\.samplesText), ["1/60", "0/60", "3/60"])
-        XCTAssertEqual(rows.map(\.statusText), ["在线", "缺少数据", "在线"])
-        XCTAssertEqual(rows[0].cells.suffix(1).map(\.kind), [.green])
-        XCTAssertEqual(rows[1].cells.map(\.kind), Array(repeating: .gray, count: 60))
-        XCTAssertEqual(rows[2].cells.suffix(3).map(\.kind), [.red, .yellow, .green])
+        XCTAssertEqual(
+            response.timelineRows(count: 60).map(\.model),
+            ["gpt-5.6-sol", "gpt-5.6-terra", "gpt-9.9-future"]
+        )
     }
 
     static let sampleStatusJSON = """

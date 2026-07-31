@@ -105,15 +105,9 @@ final class ServiceStatusMonitorTests: XCTestCase {
         XCTAssertEqual(monitor.displayCells.map(\.kind), Array(repeating: .gray, count: 8))
     }
 
-    func testMissingModelReportsFailureAndShowsGrayCells() async throws {
+    func testEmptyServicesReportsFailureAndShowsGrayCells() async throws {
         let result = StatusAPIResult(
-            response: ServiceStatusResponse(
-                allOK: true,
-                generatedAt: 1,
-                services: [
-                    ServiceStatusService(model: "gpt-4.1", uptimePct: 100, last: nil, history: []),
-                ]
-            ),
+            response: ServiceStatusResponse(allOK: true, generatedAt: 1, services: []),
             prettyRawJSON: "{}"
         )
         let client = StubServiceStatusClient(results: [
@@ -124,8 +118,38 @@ final class ServiceStatusMonitorTests: XCTestCase {
         await monitor.refreshNow()
 
         XCTAssertNil(monitor.selectedService)
-        XCTAssertEqual(monitor.lastError, "未找到 gpt-5.5 状态")
+        XCTAssertTrue(monitor.timelineRows.isEmpty)
+        XCTAssertEqual(monitor.lastError, "状态接口未返回模型")
         XCTAssertEqual(monitor.displayCells.map(\.kind), Array(repeating: .gray, count: 8))
+    }
+
+    func testRowsFollowResponseAndUnknownModelNamesStillRender() async throws {
+        let models = ["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.5", "gpt-4.1"]
+        let result = StatusAPIResult(
+            response: ServiceStatusResponse(
+                allOK: true,
+                generatedAt: 1,
+                services: models.map {
+                    ServiceStatusService(
+                        model: $0,
+                        uptimePct: 100,
+                        last: ServiceStatusProbe(ts: 9, ok: true, latencyMS: 100, error: nil),
+                        history: [ServiceStatusProbe(ts: 9, ok: true, latencyMS: 100, error: nil)]
+                    )
+                }
+            ),
+            prettyRawJSON: "{}"
+        )
+        let client = StubServiceStatusClient(results: [
+            .success(result),
+        ])
+        let monitor = ServiceStatusMonitor(client: client, timerFactory: ManualTimerFactory())
+
+        await monitor.refreshNow()
+
+        XCTAssertNil(monitor.lastError)
+        XCTAssertEqual(monitor.timelineRows.map(\.model), models)
+        XCTAssertEqual(monitor.selectedService?.model, "gpt-5.6-sol")
     }
 
     private static func statusResult(generatedAt: TimeInterval = 1_778_762_578) -> StatusAPIResult {

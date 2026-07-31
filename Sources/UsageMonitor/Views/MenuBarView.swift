@@ -16,6 +16,7 @@ struct MenuBarView: View {
     private static let serviceTimelineCellWidth: CGFloat = 4.8
     private static let serviceTimelineCellHeight: CGFloat = 16
     private static let serviceTimelineCellSpacing: CGFloat = 2
+    private static let serviceTimelineMaxHeight: CGFloat = 300
 
     @ObservedObject var monitor: UsageSnapshotMonitor
     @ObservedObject var serviceStatusMonitor: ServiceStatusMonitor
@@ -181,7 +182,7 @@ struct MenuBarView: View {
                 Text("服务状态")
                     .font(.caption.bold())
                 Spacer()
-                Text("\(ServiceStatusMonitor.monitoredModels.count) models")
+                Text("\(serviceStatusMonitor.timelineRows.count) models")
                     .font(.caption.monospacedDigit())
                     .foregroundColor(.secondary)
             }
@@ -193,8 +194,22 @@ struct MenuBarView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            ForEach(serviceStatusMonitor.timelineRows) { row in
-                serviceTimelineRow(row)
+            if serviceStatusMonitor.timelineRows.isEmpty {
+                Text(serviceStatusMonitor.lastError == nil ? "正在获取服务状态…" : "暂无服务状态数据")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            } else {
+                // 模型行数跟随接口返回，无上界，限高滚动避免弹窗溢出屏幕
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(serviceStatusMonitor.timelineRows) { row in
+                            serviceTimelineRow(row)
+                        }
+                    }
+                }
+                .frame(maxHeight: Self.serviceTimelineMaxHeight)
+
+                serviceTimelineAxis
             }
 
             serviceStatusFooter
@@ -244,21 +259,24 @@ struct MenuBarView: View {
             }
             .opacity(serviceStatusMonitor.isStaleAfterFailure ? 0.55 : 1)
             .accessibilityLabel("\(row.model) 最近六十次状态")
-
-            HStack {
-                Text("-60m")
-                Spacer()
-                Text("-45m")
-                Spacer()
-                Text("-30m")
-                Spacer()
-                Text("-15m")
-                Spacer()
-                Text("现在")
-            }
-            .font(.caption2.monospacedDigit())
-            .foregroundColor(.secondary)
         }
+    }
+
+    // 各行时间轴完全相同，整个区域共用一根
+    private var serviceTimelineAxis: some View {
+        HStack {
+            Text("-60m")
+            Spacer()
+            Text("-45m")
+            Spacer()
+            Text("-30m")
+            Spacer()
+            Text("-15m")
+            Spacer()
+            Text("现在")
+        }
+        .font(.caption2.monospacedDigit())
+        .foregroundColor(.secondary)
     }
 
     private var serviceStatusFooter: some View {
